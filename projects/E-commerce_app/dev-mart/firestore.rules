@@ -3,17 +3,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // This rule allows anyone with your Firestore database reference to view, edit,
-    // and delete all data in your Firestore database. It is useful for getting
-    // started, but it is configured to expire after 30 days because it
-    // leaves your app open to attackers. At that time, all client
-    // requests to your Firestore database will be denied.
-    //
-    // Make sure to write security rules for your app before that time, or else
-    // all client requests to your Firestore database will be denied until you Update
-    // your rules
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.token.email == userId;
+    }
+
+    // The product catalog is public so signed-out users can browse products.
+    match /products/{productId} {
+      allow read: if true;
+      allow create, update, delete: if signedIn();
+    }
+
+    // Each user's profile and private collections are keyed by their email.
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /{subcollection}/{documentId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Deny access to collections not declared above.
     match /{document=**} {
-      allow read, write: if request.time < timestamp.date(2026, 7, 27);
+      allow read, write: if false;
     }
   }
 }
